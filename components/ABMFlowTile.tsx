@@ -7,6 +7,8 @@ interface Particle {
   id: number;
   startX: number;
   duration: number;
+  delay: number;
+  pathVariation: number[];
   engages: boolean;
   becameOpportunity: boolean;
 }
@@ -17,6 +19,9 @@ interface Stats {
   target: number;
   engaged: number;
   opportunity: number;
+  targetValue: number;
+  engagedValue: number;
+  opportunityValue: number;
 }
 
 type StageType = 'target' | 'engaged' | 'opportunity' | null;
@@ -28,6 +33,9 @@ export default function ABMFlowTile() {
     target: 0,
     engaged: 0,
     opportunity: 0,
+    targetValue: 0,
+    engagedValue: 0,
+    opportunityValue: 0,
   });
 
   const [expandedStage, setExpandedStage] = useState<StageType>(null);
@@ -41,7 +49,13 @@ export default function ABMFlowTile() {
 
       const id = ++particleCounter.current;
       const startX = (Math.random() - 0.5) * 320; 
-      const duration = 2.5 + Math.random() * 2; // Dynamic speed
+      const duration = 3 + Math.random() * 3; // More varied duration
+      const delay = Math.random() * 0.5; // Staggered start
+      const pathVariation = [
+        (Math.random() - 0.5) * 40,
+        (Math.random() - 0.5) * 30,
+        (Math.random() - 0.5) * 20
+      ];
       const engages = Math.random() > 0.55;
       const becameOpportunity = engages && Math.random() > 0.45;
 
@@ -49,6 +63,8 @@ export default function ABMFlowTile() {
         id,
         startX,
         duration,
+        delay,
+        pathVariation,
         engages,
         becameOpportunity,
       };
@@ -57,6 +73,7 @@ export default function ABMFlowTile() {
         ...s,
         totalAccounts: s.totalAccounts + 1,
         target: s.target + 1,
+        targetValue: s.targetValue + 1200, // Average value per target
       }));
 
       // Synchronized interval for first transition (Target -> Engaged)
@@ -64,9 +81,11 @@ export default function ABMFlowTile() {
         setStats((s) => ({
           ...s,
           target: Math.max(0, s.target - 1),
+          targetValue: Math.max(0, s.targetValue - 1200),
           engaged: engages ? s.engaged + 1 : s.engaged,
+          engagedValue: engages ? s.engagedValue + 4500 : s.engagedValue, // Higher value for engaged
         }));
-      }, (duration * 1000) * 0.35);
+      }, ((duration + delay) * 1000) * 0.35);
 
       // Synchronized interval for second transition (Engaged -> Opportunity)
       setTimeout(() => {
@@ -74,20 +93,23 @@ export default function ABMFlowTile() {
           setStats((s) => ({
             ...s,
             engaged: Math.max(0, s.engaged - 1),
+            engagedValue: Math.max(0, s.engagedValue - 4500),
             opportunity: becameOpportunity ? s.opportunity + 1 : s.opportunity,
+            opportunityValue: becameOpportunity ? s.opportunityValue + 15000 : s.opportunityValue, // Premium value for opportunities
             pipelineAccounts: becameOpportunity ? s.pipelineAccounts + 1 : s.pipelineAccounts,
           }));
         }
-      }, (duration * 1000) * 0.7);
+      }, ((duration + delay) * 1000) * 0.7);
 
       // Final removal
       setTimeout(() => {
         setStats((s) => ({
           ...s,
           opportunity: becameOpportunity ? Math.max(0, s.opportunity - 1) : s.opportunity,
+          opportunityValue: becameOpportunity ? Math.max(0, s.opportunityValue - 15000) : s.opportunityValue,
         }));
         setParticles((current) => current.filter((p) => p.id !== id));
-      }, duration * 1000);
+      }, (duration + delay) * 1000);
 
       return [...prev, newParticle];
     });
@@ -184,9 +206,9 @@ export default function ABMFlowTile() {
                   y: [ -20, 160, 320, 480], 
                   x: [
                     `calc(50% + ${p.startX}px)`,
-                    `calc(50% + ${p.startX * 0.6}px)`,
-                    `calc(50% + ${p.startX * 0.2}px)`,
-                    `calc(50% + ${p.startX * 0.05}px)`
+                    `calc(50% + ${p.startX * 0.6 + p.pathVariation[0]}px)`,
+                    `calc(50% + ${p.startX * 0.2 + p.pathVariation[1]}px)`,
+                    `calc(50% + ${p.startX * 0.05 + p.pathVariation[2]}px)`
                   ],
                   scale: [0, 1.4, 0.8, 0.4],
                   opacity: [0, 1, p.becameOpportunity ? 1 : (p.engages ? 1 : 0.15), 0],
@@ -210,6 +232,7 @@ export default function ABMFlowTile() {
                   ],
                   transition: { 
                     duration: p.duration, 
+                    delay: p.delay,
                     times: [0, 0.25, 0.7, 1],
                     ease: "easeInOut" 
                   } 
@@ -227,6 +250,7 @@ export default function ABMFlowTile() {
         <StageCard
           type="target"
           count={stats.target}
+          value={stats.targetValue}
           icon={Target}
           label="Target"
           phase="Phase 01"
@@ -254,6 +278,7 @@ export default function ABMFlowTile() {
         <StageCard
           type="engaged"
           count={stats.engaged}
+          value={stats.engagedValue}
           icon={Briefcase}
           label="Engaged"
           phase="Phase 02"
@@ -282,6 +307,7 @@ export default function ABMFlowTile() {
         <StageCard
           type="opportunity"
           count={stats.opportunity}
+          value={stats.opportunityValue}
           icon={Sparkles}
           label="Opportunity"
           phase="Phase 03"
@@ -324,6 +350,7 @@ export default function ABMFlowTile() {
 interface StageCardProps {
   type: StageType;
   count: number;
+  value: number;
   icon: any;
   label: string;
   phase: string;
@@ -337,6 +364,7 @@ interface StageCardProps {
 
 function StageCard({ 
   count, 
+  value,
   icon: Icon, 
   label, 
   phase, 
@@ -396,12 +424,19 @@ function StageCard({
             </motion.div>
 
             <motion.div layout className="flex items-center gap-4">
-              <motion.span 
-                layout
-                className={`font-black tabular-nums tracking-tighter ${isExpanded ? 'text-[24px] text-black' : `text-[36px] ${textPalette[color]}`}`}
-              >
-                {count.toLocaleString()}
-              </motion.span>
+              <motion.div layout className="flex flex-col items-end">
+                <motion.span 
+                  layout
+                  className={`font-black tabular-nums tracking-tighter leading-none ${isExpanded ? 'text-[24px] text-black' : `text-[32px] ${textPalette[color]}`}`}
+                >
+                  {count.toLocaleString()}
+                </motion.span>
+                {!isExpanded && (
+                  <motion.span layout className="text-[10px] font-bold text-black/40 tabular-nums mt-1">
+                    ${(value / 1000).toFixed(1)}k
+                  </motion.span>
+                )}
+              </motion.div>
               <motion.div layout className="shrink-0">
                 {isExpanded ? (
                   <div className="w-8 h-8 border-2 border-black flex items-center justify-center bg-white shadow-[2px_2px_0px_rgba(0,0,0,1)]">
